@@ -19,7 +19,7 @@ class ImmersiveDrawerActivity : BaseMenuActivity<ActivityImmersiveDrawerBinding>
 
         // 使抽屉展开后是半透明状态栏
         immersive()
-        binding.toolbar.statusPadding()
+        binding.appBar.statusPadding()
 
         // 以下属于全透明状态栏方案
         // immersive()
