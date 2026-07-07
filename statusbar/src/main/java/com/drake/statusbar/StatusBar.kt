@@ -38,6 +38,7 @@ import android.view.WindowManager
 import android.widget.RelativeLayout
 import androidx.annotation.ColorInt
 import androidx.annotation.ColorRes
+import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
 
 private const val COLOR_TRANSPARENT = 0
@@ -171,6 +172,62 @@ fun Activity.darkMode(darkMode: Boolean = true) {
 
 // <editor-fold desc="间距">
 
+data class ViewStatusAvoid(
+    val applyPadding: Boolean = false,
+    val applyMargin: Boolean = false,
+    val height: Int = 0
+) {
+    val isAllStateFalse get() = !applyPadding && !applyMargin
+}
+
+@get:RequiresApi(Build.VERSION_CODES.LOLLIPOP)
+private val View.statusAvoid get() = getTag(R.id.view_status_avoid) as ViewStatusAvoid? ?: ViewStatusAvoid()
+
+@RequiresApi(Build.VERSION_CODES.LOLLIPOP)
+private fun View.applyStatus(statusAvoid: ViewStatusAvoid) {
+    val lastViewStatusAvoid = this.statusAvoid
+    if (!statusAvoid.isAllStateFalse) {
+        setTag(R.id.view_status_avoid, statusAvoid)
+    }
+    // 去除所有状态栏规避
+    if (statusAvoid.isAllStateFalse && !lastViewStatusAvoid.isAllStateFalse) {
+        setOnApplyWindowInsetsListener(null)
+        setTag(R.id.view_status_avoid, null)
+        // 添加状态栏规避
+    } else if (!statusAvoid.isAllStateFalse && lastViewStatusAvoid.isAllStateFalse) {
+        setOnApplyWindowInsetsListener { view, insets ->
+            view.applyStatus(view.statusAvoid.copy(height = insets.systemWindowInsetTop))
+            insets
+        }
+    }
+
+    val lp = layoutParams
+    // 更新状态栏padding规避
+    val paddingDiff = (if (statusAvoid.applyPadding) statusAvoid.height else 0) -
+            (if (lastViewStatusAvoid.applyPadding) lastViewStatusAvoid.height else 0)
+
+    if (paddingDiff != 0) {
+        if (lp != null && lp.height > 0) {
+            lp.height += paddingDiff // 增高
+        }
+        setPadding(
+            paddingLeft, paddingTop + paddingDiff,
+            paddingRight, paddingBottom
+        )
+    }
+    // 更新状态栏margin规避
+    val marginDiff = (if (statusAvoid.applyMargin) statusAvoid.height else 0) -
+            (if (lastViewStatusAvoid.applyMargin) lastViewStatusAvoid.height else 0)
+    if (marginDiff != 0) {
+        lp as ViewGroup.MarginLayoutParams
+        if (lp.topMargin < marginDiff) {
+            lp.topMargin += marginDiff
+            layoutParams = lp
+        }
+    }
+}
+
+
 /**
  * 增加View的paddingTop, 增加高度为状态栏高度, 用于防止视图和状态栏重叠
  * 如果是RelativeLayout设置padding值会导致centerInParent等属性无法正常显示
@@ -181,11 +238,13 @@ fun View.statusPadding(remove: Boolean = false) {
     if (this is RelativeLayout) {
         throw UnsupportedOperationException("Unsupported set statusPadding for RelativeLayout")
     }
-    if (Build.VERSION.SDK_INT >= 19) {
+    if (Build.VERSION.SDK_INT >= 20) {
+        applyStatus(statusAvoid.copy(applyPadding = !remove))
+    } else if (Build.VERSION.SDK_INT >= 19) {
         val statusBarHeight = context.statusBarHeight
         val lp = layoutParams
         if (lp != null && lp.height > 0) {
-            lp.height += statusBarHeight //增高
+            lp.height += statusBarHeight // 增高
         }
         if (remove) {
             if (paddingTop < statusBarHeight) return
@@ -209,7 +268,9 @@ fun View.statusPadding(remove: Boolean = false) {
  */
 @JvmOverloads
 fun View.statusMargin(remove: Boolean = false) {
-    if (Build.VERSION.SDK_INT >= 19) {
+    if (Build.VERSION.SDK_INT >= 20) {
+        applyStatus(statusAvoid.copy(applyMargin = !remove))
+    } else if (Build.VERSION.SDK_INT >= 19) {
         val statusBarHeight = context.statusBarHeight
         val lp = layoutParams as ViewGroup.MarginLayoutParams
         if (remove) {
